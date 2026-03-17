@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTEX Billing Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700;900&display=swap');
+        *{box-sizing:border-box;}
+        body{font-family:'Roboto',sans-serif;}
+
+        /* ══ LOGIN ══ */
+        #login-screen{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 45%,#1e40af 100%);}
+        #login-screen.gone{display:none!important;}
+        .lcard{background:white;border-radius:20px;padding:36px 34px;width:100%;max-width:420px;box-shadow:0 32px 80px rgba(0,0,0,.4);}
+        .linp{width:100%;border:2px solid #e5e7eb;border-radius:10px;padding:11px 14px;font-size:14px;font-weight:500;outline:none;transition:border-color .2s,box-shadow .2s;font-family:'Roboto',sans-serif;color:#111;}
+        .linp:focus{border-color:#1e40af;box-shadow:0 0 0 3px rgba(30,64,175,.13);}
+        .lbtn{width:100%;background:#1e40af;color:white;font-weight:800;border:none;border-radius:10px;padding:13px;font-size:14px;cursor:pointer;transition:background .18s;font-family:'Roboto',sans-serif;}
+        .lbtn:hover{background:#1d4ed8;}
+        .lbtn:disabled{background:#93c5fd;cursor:not-allowed;}
+        .gbtn{width:100%;background:white;color:#374151;font-weight:700;border:2px solid #e5e7eb;border-radius:10px;padding:12px;font-size:14px;cursor:pointer;transition:all .18s;font-family:'Roboto',sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;}
+        .gbtn:hover{background:#f9fafb;border-color:#d1d5db;box-shadow:0 2px 8px rgba(0,0,0,.08);}
+        .lerr{border-radius:8px;padding:10px 14px;font-size:12px;font-weight:600;display:none;margin-top:10px;}
+        .lerr.bad{background:#fee2e2;color:#991b1b;}
+        .lerr.ok{background:#d1fae5;color:#065f46;}
+        /* tab toggle */
+        .auth-tab{flex:1;padding:9px;border:none;background:none;font-weight:700;font-size:13px;cursor:pointer;color:#9ca3af;border-bottom:2px solid #e5e7eb;transition:all .2s;font-family:'Roboto',sans-serif;}
+        .auth-tab.active{color:#1e40af;border-bottom-color:#1e40af;}
+        .auth-pane{display:none;}
+        .auth-pane.active{display:block;}
+
+        /* ══ APP ══ */
+        .tab-btn{cursor:pointer;padding:8px 20px;border-radius:6px;font-weight:700;font-size:13px;border:none;transition:all .2s;}
+        .tab-btn.active{background:#1e40af;color:white;}
+        .tab-btn:not(.active){background:#e5e7eb;color:#374151;}
+        .tab-pane{display:none;}
+        .tab-pane.active{display:block;}
+        .rpt-tbl{width:100%;border-collapse:collapse;font-size:12px;}
+        .rpt-tbl th{background:#1e3a5f;color:white;padding:9px 11px;text-align:left;font-size:11px;font-weight:700;white-space:nowrap;border:1px solid #2d4a7a !important;}
+        .rpt-tbl th.sortable{cursor:pointer;user-select:none;}
+        .rpt-tbl th.sortable:hover{background:#243f6a;}
+        .rpt-tbl td{padding:8px 11px;border:1px solid #e5e7eb !important;font-size:12px;vertical-align:middle;}
+        .rpt-tbl tr:hover td{background:#f0f4ff !important;}
+        .rpt-tbl tbody tr:nth-child(even) td{background:#f8fafc;}
+        .badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:10px;font-weight:700;}
+        .badge-paid{background:#d1fae5;color:#065f46;}
+        .badge-unpaid{background:#fee2e2;color:#991b1b;}
+        .stat-card{background:white;border-radius:10px;padding:14px 18px;box-shadow:0 2px 8px rgba(0,0,0,.07);border-top:3px solid #1e40af;}
+        .paid-seal{position:absolute;top:15%;right:10%;transform:rotate(-15deg);border:5px solid #ef4444;color:#ef4444;padding:8px 20px;font-size:35px;font-weight:900;text-transform:uppercase;letter-spacing:3px;opacity:0.4;display:none;z-index:50;border-radius:8px;}
+        .inv-table th,.inv-table td{border:1px solid #9ca3af !important;padding:6px;font-size:13px;}
+        #invoice-card{min-height:297mm;display:flex;flex-direction:column;}
+        .mm-active{background-color:#f97316 !important;color:white !important;border-color:#ea580c !important;}
+        .sort-arr{font-size:9px;margin-left:3px;opacity:0.6;}
+        .sort-arr.on{opacity:1;color:#93c5fd;}
+        mark{background:#fef08a;border-radius:2px;padding:0 1px;}
+        .chart-tab{padding:5px 14px;border-radius:6px;font-size:11px;font-weight:700;border:none;cursor:pointer;transition:all .15s;background:#e5e7eb;color:#374151;}
+        .chart-tab.active{background:#1e40af;color:white;}
+        .srch-wrap{position:relative;flex:1;min-width:220px;}
+        .srch-wrap input{width:100%;border:2px solid #e5e7eb;border-radius:8px;padding:9px 36px 9px 38px;font-size:13px;font-weight:500;transition:border .2s,box-shadow .2s;outline:none;}
+        .srch-wrap input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.12);}
+        .srch-wrap .si{position:absolute;left:11px;top:50%;transform:translateY(-50%);font-size:15px;pointer-events:none;}
+        .srch-wrap .sx{position:absolute;right:9px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:14px;cursor:pointer;color:#9ca3af;padding:2px 4px;border-radius:4px;display:none;}
+        .srch-wrap .sx:hover{color:#ef4444;background:#fee2e2;}
+        .srch-wrap input:not(:placeholder-shown)~.sx{display:block;}
+        .flt-sel{border:2px solid #e5e7eb;border-radius:8px;padding:9px 12px;font-size:13px;font-weight:600;background:white;cursor:pointer;outline:none;transition:border .2s;}
+        .flt-sel:focus{border-color:#3b82f6;}
+        .flt-sel.on{border-color:#1e40af;background:#eff6ff;color:#1e40af;}
+
+        /* ══ PRINT: INVOICE ══ */
+        @media print{
+            @page{size:A4 portrait;margin:0;}
+            *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;}
+            html,body{margin:0 !important;padding:0 !important;background:white !important;}
+            body:not(.pm) #login-screen,body:not(.pm) .no-print,body:not(.pm) .tab-btn,body:not(.pm) #tab-billing>div>div:first-child,body:not(.pm) #tab-reports{display:none !important;}
+            body:not(.pm) #tab-billing{display:block !important;}
+            body:not(.pm) #tab-billing>div{display:block !important;padding:0 !important;margin:0 !important;max-width:100% !important;}
+            body:not(.pm) #invoice-card{display:flex !important;flex-direction:column !important;box-shadow:none !important;border:none !important;border-radius:0 !important;width:210mm !important;height:297mm !important;min-height:0 !important;margin:0 auto !important;padding:10mm 12mm !important;overflow:hidden !important;position:relative !important;font-size:10pt !important;}
+            body:not(.pm) #invoice-card h1{font-size:26pt !important;}
+            body:not(.pm) #invoice-card .text-lg{font-size:11pt !important;}
+            body:not(.pm) #invoice-card .text-sm{font-size:9pt !important;}
+            body:not(.pm) .inv-table th,body:not(.pm) .inv-table td{font-size:9pt !important;padding:4px 5px !important;}
+            body:not(.pm) .inv-table thead tr{background:#1e3a5f !important;}
+            body:not(.pm) .inv-table thead th{color:white !important;}
+            body:not(.pm) .inv-table tr.h-10{height:22px !important;}
+            body:not(.pm) #invoice-card .h-16{height:12mm !important;}
+            body:not(.pm) #invoice-card .w-80{width:64mm !important;}
+            body:not(.pm) #invoice-card .w-36{width:28mm !important;}
+            .text-blue-900{color:#1e3a5f !important;}
+            .bg-gray-100{background-color:#f3f4f6 !important;}
+            .bg-red-50{background-color:#fff5f5 !important;}
+            .paid-seal{border-color:#ef4444 !important;color:#ef4444 !important;}
+            /* ══ MONTHLY PRINT ══ */
+            body.pm *{visibility:hidden !important;}
+            body.pm #monthly-print{visibility:visible !important;display:block !important;position:fixed !important;top:0 !important;left:0 !important;width:210mm !important;padding:10mm 12mm !important;background:white !important;z-index:99999 !important;}
+            body.pm #monthly-print *{visibility:visible !important;}
+            body.pm #monthly-print table{border-collapse:collapse !important;width:100% !important;}
+        }
+    </style>
+</head>
+<body class="bg-gray-200 p-2 md:p-6 text-sm">
+
+<div id="login-screen">
+  <div class="lcard">
+
+    <!-- Brand -->
+    <div style="text-align:center;margin-bottom:24px;">
+        <div style="font-size:44px;font-weight:900;color:#1e3a5f;letter-spacing:5px;line-height:1;">HTEX</div>
+        <div style="font-size:10px;color:#9ca3af;font-weight:700;letter-spacing:3px;margin-top:3px;">BILLING PRO</div>
+        <div style="width:50px;height:3px;background:linear-gradient(90deg,#1e40af,#60a5fa);border-radius:99px;margin:12px auto 0;"></div>
+    </div>
+
+    <!-- Google Login (always visible) -->
+    <button class="gbtn" id="g-btn" onclick="doGoogleLogin()">
+        <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.14 0 5.95 1.08 8.17 2.85l6.08-6.08C34.46 3.14 29.48 1 24 1 14.82 1 7.07 6.48 3.68 14.26l7.1 5.52C12.5 13.59 17.77 9.5 24 9.5z"/><path fill="#4285F4" d="M46.52 24.5c0-1.64-.15-3.22-.42-4.74H24v9h12.7c-.55 2.97-2.2 5.49-4.67 7.18l7.19 5.59C43.44 37.34 46.52 31.38 46.52 24.5z"/><path fill="#FBBC05" d="M10.78 28.22A14.45 14.45 0 0 1 9.5 24c0-1.47.25-2.89.68-4.22l-7.1-5.52A23.97 23.97 0 0 0 0 24c0 3.87.92 7.52 2.56 10.74l8.22-6.52z"/><path fill="#34A853" d="M24 47c5.48 0 10.08-1.82 13.44-4.93l-7.19-5.59C28.49 38.05 26.35 38.8 24 38.8c-6.23 0-11.5-4.09-13.22-9.78l-8.22 6.52C6.18 43.3 14.45 47 24 47z"/></svg>
+        Continue with Google
+    </button>
+
+    <!-- Divider -->
+    <div style="display:flex;align-items:center;gap:10px;margin:16px 0;">
+        <div style="flex:1;height:1px;background:#e5e7eb;"></div>
+        <span style="font-size:11px;color:#9ca3af;font-weight:600;">or use email</span>
+        <div style="flex:1;height:1px;background:#e5e7eb;"></div>
+    </div>
+
+    <!-- Tab switcher: Login / Register -->
+    <div style="display:flex;margin-bottom:20px;border-bottom:2px solid #e5e7eb;">
+        <button class="auth-tab active" id="tab-login-btn" onclick="switchAuthTab('login')">Login</button>
+        <button class="auth-tab" id="tab-reg-btn" onclick="switchAuthTab('register')">Create Account</button>
+    </div>
+
+    <!-- ── LOGIN PANE ── -->
+    <div class="auth-pane active" id="pane-login">
+        <div style="margin-bottom:12px;">
+            <label style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">Email</label>
+            <input id="l-email" type="email" class="linp" placeholder="your@email.com" onkeydown="if(event.key==='Enter')document.getElementById('l-pass').focus()">
+        </div>
+        <div style="margin-bottom:6px;position:relative;">
+            <label style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">Password</label>
+            <input id="l-pass" type="password" class="linp" placeholder="••••••••" style="padding-right:44px;" onkeydown="if(event.key==='Enter')doLogin()">
+            <button onclick="togglePw('l-pass',this)" style="position:absolute;right:11px;bottom:11px;background:none;border:none;cursor:pointer;font-size:16px;color:#9ca3af;line-height:1;">👁</button>
+        </div>
+        <div id="l-err" class="lerr bad"></div>
+        <button class="lbtn" id="l-btn" onclick="doLogin()" style="margin-top:14px;">🔐 Login</button>
+        <div style="text-align:center;margin-top:12px;">
+            <button onclick="doForgot()" style="background:none;border:none;color:#3b82f6;font-size:12px;font-weight:600;cursor:pointer;font-family:'Roboto',sans-serif;">Forgot password?</button>
+        </div>
+    </div>
+
+    <!-- ── REGISTER PANE ── -->
+    <div class="auth-pane" id="pane-register">
+        <div style="margin-bottom:12px;">
+            <label style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">Email</label>
+            <input id="r-email" type="email" class="linp" placeholder="your@email.com" onkeydown="if(event.key==='Enter')document.getElementById('r-pass').focus()">
+        </div>
+        <div style="margin-bottom:12px;position:relative;">
+            <label style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">Password</label>
+            <input id="r-pass" type="password" class="linp" placeholder="Min 6 characters" style="padding-right:44px;" onkeydown="if(event.key==='Enter')document.getElementById('r-pass2').focus()">
+            <button onclick="togglePw('r-pass',this)" style="position:absolute;right:11px;bottom:11px;background:none;border:none;cursor:pointer;font-size:16px;color:#9ca3af;line-height:1;">👁</button>
+        </div>
+        <div style="margin-bottom:6px;position:relative;">
+            <label style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">Confirm Password</label>
+            <input id="r-pass2" type="password" class="linp" placeholder="Repeat password" style="padding-right:44px;" onkeydown="if(event.key==='Enter')doRegister()">
+            <button onclick="togglePw('r-pass2',this)" style="position:absolute;right:11px;bottom:11px;background:none;border:none;cursor:pointer;font-size:16px;color:#9ca3af;line-height:1;">👁</button>
+        </div>
+        <div id="r-err" class="lerr bad"></div>
+        <button class="lbtn" id="r-btn" onclick="doRegister()" style="margin-top:14px;background:#059669;">✅ Create Account</button>
+    </div>
+
+    <!-- Footer -->
+    <div style="text-align:center;margin-top:20px;padding-top:14px;border-top:1px solid #f3f4f6;">
+        <span style="font-size:10px;color:#d1d5db;font-weight:600;letter-spacing:1px;">SECURED BY FIREBASE 🔒</span>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════
+     FIREBASE MODAL (info only)
+══════════════════════════════════════ -->
+<div id="cloud-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;align-items:center;justify-content:center" class="flex">
+  <div style="background:white;border-radius:16px;padding:28px 30px;max-width:460px;width:95%;box-shadow:0 12px 48px rgba(0,0,0,.25)">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
+        <span style="font-size:26px;">🔥</span>
+        <div>
+            <h2 style="font-size:17px;font-weight:900;color:#1e3a5f;margin:0;">Firebase Cloud Sync</h2>
+            <div style="font-size:11px;color:#6b7280;margin-top:2px;">Real-time sync across all devices</div>
+        </div>
+    </div>
+
+    <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px;margin-bottom:14px;">
+        <div style="font-size:10px;font-weight:800;color:#15803d;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px;">✅ Connected Project</div>
+        <div style="font-size:12px;color:#374151;line-height:2.1;">
+            <span style="background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:4px;font-weight:700;font-size:10px;">Project</span> &nbsp;bill-9fd1c<br>
+            <span style="background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:4px;font-weight:700;font-size:10px;">Database</span> &nbsp;Firestore<br>
+            <span style="background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:4px;font-weight:700;font-size:10px;">Collection</span> &nbsp;invoices
+        </div>
+    </div>
+
+    <div id="modal-user-info" style="background:#eff6ff;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:#1e40af;font-weight:600;"></div>
+
+    <div style="display:flex;gap:10px;margin-bottom:12px;">
+        <button onclick="fbSyncAll(true)" style="flex:1;background:#1e40af;color:white;font-weight:800;border:none;border-radius:8px;padding:11px;cursor:pointer;font-size:13px;">🔄 Sync Now</button>
+        <button onclick="document.getElementById('cloud-modal').style.display='none'" style="flex:1;background:#e5e7eb;color:#374151;font-weight:700;border:none;border-radius:8px;padding:11px;cursor:pointer;font-size:13px;">Close</button>
+    </div>
+
+    <div style="background:#fef9c3;border-radius:8px;padding:10px 12px;font-size:11px;color:#854d0e;line-height:1.6;">
+        <strong>⚠️ Firestore Rules:</strong> Firebase Console → Firestore → Rules:<br>
+        <code style="background:#fef08a;padding:2px 6px;border-radius:3px;font-size:10px;display:block;margin-top:4px;">allow read, write: if request.auth != null;</code>
+    </div>
+  </div>
+</div>
+
+<!-- datalists -->
+<datalist id="pi_list"></datalist>
+<datalist id="style_list"></datalist>
+<datalist id="desc_list"></datalist>
+<datalist id="cust_item_list"></datalist>
+<datalist id="customer_names"></datalist>
+
+<!-- ══ TAB BAR ══ -->
+<div class="no-print max-w-7xl mx-auto mb-4 flex gap-3 items-center flex-wrap">
+    <button class="tab-btn active" onclick="switchTab('billing')">📄 New Invoice</button>
+    <button class="tab-btn" onclick="switchTab('reports')">📊 Reports</button>
+    <span class="ml-2 text-xs text-gray-500 font-semibold">HTEX Billing Pro</span>
+    <div class="ml-auto flex items-center gap-2 flex-wrap">
+        <span id="cloud-status" style="font-size:11px;font-weight:700;padding:4px 12px;border-radius:20px;background:#fef9c3;color:#854d0e;">🔥 Connecting...</span>
+        <span id="user-badge" style="display:none;font-size:11px;font-weight:700;padding:4px 12px;border-radius:20px;background:#eff6ff;color:#1e40af;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+        <button onclick="openCloudModal()" style="background:#1e40af;color:white;font-size:11px;font-weight:700;border:none;border-radius:6px;padding:5px 12px;cursor:pointer;">🔥 Firebase</button>
+        <button onclick="fbSyncAll(true)" style="background:#059669;color:white;font-size:11px;font-weight:700;border:none;border-radius:6px;padding:5px 12px;cursor:pointer;">🔄 Sync</button>
+        <button onclick="doLogout()" style="background:#ef4444;color:white;font-size:11px;font-weight:700;border:none;border-radius:6px;padding:5px 12px;cursor:pointer;">🚪 Logout</button>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     BILLING TAB
+══════════════════════════════════════ -->
+<div id="tab-billing" class="tab-pane active">
+<div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-4 gap-6">
+
+    <!-- LEFT PANEL -->
+    <div class="lg:col-span-1 bg-white p-6 rounded-xl shadow-lg border-t-4 border-blue-600 no-print space-y-4 h-fit">
+        <h2 class="font-bold text-lg text-blue-800 border-b pb-2 tracking-tight">BILLING PANEL</h2>
+        <div class="space-y-2">
+            <div class="bg-blue-50 p-2 rounded border border-blue-200">
+                <label class="text-[10px] font-bold text-blue-600 uppercase">Invoice Number</label>
+                <input id="manual_invoice_no" type="text" oninput="updatePreview()" placeholder="HTEX-101" class="w-full border p-2 rounded font-bold text-blue-800 mt-1">
+            </div>
+            <div class="bg-blue-50 p-2 rounded border border-blue-200">
+                <label class="text-[10px] font-bold text-blue-600 uppercase">Invoice Date</label>
+                <input id="invoice_date" type="date" oninput="updatePreview()" class="w-full border p-2 rounded font-bold text-blue-800 mt-1">
+            </div>
+            <select id="payment_status" onchange="updatePreview()" class="w-full border p-2 rounded font-bold bg-gray-50 text-sm">
+                <option value="unpaid">Status: Unpaid / Due</option>
+                <option value="paid">Status: Paid</option>
+            </select>
+            <div>
+                <label class="text-[10px] font-bold text-gray-500 uppercase">Customer</label>
+                <input id="client_name" list="customer_names" type="text" oninput="handleCustomerSelect()" placeholder="Search or Type Customer" class="w-full border p-2 rounded font-bold mt-1">
+            </div>
+            <textarea id="client_address" oninput="updatePreview()" placeholder="Address & Phone" class="w-full border p-2 rounded h-20 text-xs"></textarea>
+        </div>
+        <div id="items-container" class="space-y-3 pt-2 border-t">
+            <div class="font-bold text-sm text-gray-600">Product Items:</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <button onclick="addItemRow()" class="bg-blue-100 text-blue-700 font-bold py-2 rounded hover:bg-blue-200">+ Add New</button>
+            <button onclick="addSameAsLast()" class="bg-indigo-100 text-indigo-700 font-bold py-2 rounded hover:bg-indigo-200">↻ Same As</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <input id="tax_rate" type="number" oninput="updatePreview()" placeholder="Tax %" class="border p-2 rounded">
+            <input id="discount_percent" type="number" oninput="updatePreview()" placeholder="Disc %" class="border p-2 rounded">
+        </div>
+        <input id="advance_paid" type="number" oninput="updatePreview()" placeholder="Advance (৳)" class="w-full border p-2 rounded">
+        <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+            <label class="text-[10px] font-bold text-blue-600 uppercase mb-2 block">Authority Sign</label>
+            <div class="grid grid-cols-3 gap-1">
+                <button onclick="setSignature('emp1.png')" class="bg-white border hover:bg-blue-600 hover:text-white py-1 rounded text-[10px]">Sign 1</button>
+                <button onclick="setSignature('emp2.png')" class="bg-white border hover:bg-blue-600 hover:text-white py-1 rounded text-[10px]">Sign 2</button>
+                <button onclick="setSignature('emp3.png')" class="bg-white border hover:bg-blue-600 hover:text-white py-1 rounded text-[10px]">Sign 3</button>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 border-t pt-4">
+            <button onclick="saveInvoice()" class="bg-green-600 text-white p-2 rounded font-bold">💾 Save</button>
+            <button onclick="newInvoice()" class="bg-gray-500 text-white p-2 rounded font-bold">📄 New</button>
+        </div>
+        <select id="saved-invoices" class="w-full border p-2 rounded bg-gray-50 text-xs" onchange="loadInvoice()">
+            <option value="">-- Load Saved Invoices --</option>
+        </select>
+        <button onclick="printInvoice()" class="w-full bg-blue-600 text-white font-bold py-4 rounded shadow-lg hover:bg-blue-700">🖨️ PRINT / PDF</button>
+    </div>
+
+    <!-- INVOICE CARD -->
+    <div id="invoice-card" class="lg:col-span-3 bg-white shadow-xl relative border border-gray-100 p-6">
+        <div id="paid-seal" class="paid-seal">PAID</div>
+        <div class="flex justify-between items-center border-b-4 border-blue-900 pb-4 mb-6">
+            <div class="w-1/3"><img src="logo.png" class="h-24 mb-2" alt="Logo" onerror="this.style.display='none'"></div>
+            <div class="w-1/3 text-center"><h1 class="text-5xl font-black text-blue-900 tracking-widest">BILL</h1></div>
+            <div class="w-1/3 text-right">
+                <div class="text-[11px] text-gray-700 leading-tight font-medium">
+                    <p class="font-bold text-gray-900">Office Address:</p>
+                    <p>180, Hasan Tower (2nd Floor), Fakirapool</p>
+                    <p>Motijheel, Dhaka-1000, Bangladesh</p>
+                    <p class="mt-1 font-bold">Hotline: +8801818485972</p>
+                    <p>Email: info@htex.com.bd</p>
+                </div>
+            </div>
+        </div>
+        <div class="flex justify-between items-center mb-4 bg-gray-100 p-2 rounded-md">
+            <p class="font-bold text-gray-700">Bill No: <span id="bill-id" class="text-blue-800 ml-1"></span></p>
+            <p class="font-bold text-gray-700">Date: <span id="bill-date" class="text-blue-800 ml-1"></span></p>
+        </div>
+        <div class="mb-6">
+            <div class="w-1/2 bg-blue-50/50 p-4 border-l-4 border-blue-900">
+                <p class="text-[12px] font-bold text-blue-600 uppercase tracking-wider mb-1">To:</p>
+                <h3 id="v-name" class="text-lg font-black text-gray-900 uppercase">Customer Name</h3>
+                <p id="v-address" class="text-[14px] text-gray-600 mt-1 leading-tight whitespace-pre-line">Customer Address &amp; Details</p>
+            </div>
+        </div>
+        <div class="flex-grow">
+            <table class="w-full mb-4 border-collapse inv-table">
+                <thead>
+                    <tr style="background:white">
+                        <th class="w-8" style="color:black">SL</th><th style="color:black">PI NO</th><th style="color:black">Style</th>
+                        <th style="color:blackwhite">Customer Name</th><th style="color:black">Description</th>
+                        <th class="w-16" style="color:black">Qty</th><th class="w-20" style="color:black">U.Price</th><th class="w-28" style="color:black">Amount</th>
+                    </tr>
+                </thead>
+                <tbody id="v-items" class="text-gray-800 font-medium"></tbody>
+            </table>
+        </div>
+        <div class="mt-auto">
+            <div class="flex justify-between items-end pb-6">
+                <div class="flex gap-8">
+                    <div class="text-center w-36">
+                        <div class="h-16"></div>
+                        <div class="border-t-2 border-blue-900 pt-2"><p class="text-[10px] font-black uppercase tracking-widest">Receiver's Signature</p></div>
+                    </div>
+                    <div class="text-center w-36">
+                        <div class="h-16 flex items-center justify-center overflow-hidden"><img id="v-sign-img" src="" class="max-h-full hidden" alt="Signature"></div>
+                        <div class="border-t-2 border-blue-900 pt-2"><p class="text-[10px] font-black uppercase tracking-widest">Authorized Signature</p></div>
+                    </div>
+                </div>
+                <div class="w-80 space-y-1">
+                    <div class="flex justify-between items-center p-2 bg-red-50 border-r-4 border-red-600 font-black">
+                        <span class="text-sm font-bold">Subtotal:</span><span id="v-subtotal" class="text-sm font-bold">৳ 0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center px-2 py-1 text-orange-600">
+                        <span class="text-sm font-bold">Discount:</span><span id="v-disc" class="text-sm font-bold">৳ 0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center px-2 py-1 text-blue-600 border-b border-gray-300 pb-2">
+                        <span class="text-sm font-bold">Tax:</span><span id="v-tax" class="text-sm font-bold">৳ 0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center px-2 py-1">
+                        <span class="text-sm font-bold">Advance:</span><span id="v-advance" class="text-sm font-bold text-green-600">৳ 0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center p-2 mt-1 font-black uppercase bg-gray-100 rounded">
+                        <span class="text-sm">Grand Total:</span><span id="v-grand" class="text-sm">৳ 0.00</span>
+                    </div>
+                    <div id="due-row" class="flex justify-between items-center p-3 bg-red-50 border-r-4 border-red-600 font-black mt-1">
+                        <span class="text-base font-black">Balance Due:</span><span id="v-due" class="text-xl font-black">৳ 0.00</span>
+                    </div>
+                </div>
+            </div>
+            <div class="border-t-2 border-gray-200 pt-4 flex justify-between items-center">
+                <div class="flex gap-4">
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 bg-pink-600 rounded-sm"></span><span class="text-[10px] font-bold text-gray-700">bKash: 01977521980</span></div>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 bg-orange-500 rounded-sm"></span><span class="text-[10px] font-bold text-gray-700">Nagad: 01818485972</span></div>
+                </div>
+                <p class="text-blue-900 font-black italic text-xl tracking-tighter">Thank You!</p>
+            </div>
+        </div>
+    </div>
+</div>
+</div><!-- /tab-billing -->
+
+
+<!-- ══════════════════════════════════════
+     REPORTS TAB
+══════════════════════════════════════ -->
+<div id="tab-reports" class="tab-pane">
+<div class="max-w-7xl mx-auto space-y-4">
+
+    <!-- Controls -->
+    <div class="no-print-monthly bg-white p-4 rounded-xl shadow flex flex-wrap gap-3 items-center">
+        <div class="flex items-center gap-2">
+            <label class="font-bold text-sm text-gray-600">📅</label>
+            <input type="month" id="report_month" onchange="loadReport()" class="border-2 border-gray-200 rounded-lg p-2 text-sm font-bold focus:outline-none focus:border-blue-400">
+        </div>
+        <button onclick="loadReport()" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-blue-700">🔄 Refresh</button>
+        <button onclick="clearMonthFilter()" class="bg-gray-100 text-gray-700 px-4 py-2 rounded-lg font-bold text-sm hover:bg-gray-200">📋 All Invoices</button>
+        <button onclick="printMonthlyReport()" class="bg-orange-500 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-orange-600">🖨️ Print Monthly</button>
+        <button onclick="exportCSV()" class="bg-slate-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-slate-700">⬇ Export CSV</button>
+    </div>
+
+    <!-- Stat Cards -->
+    <div class="no-print-monthly grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="stat-card"><div class="text-xs font-bold text-gray-400 uppercase mb-1 tracking-wide">Total Invoices</div><div class="text-2xl font-black text-blue-900" id="stat-total">0</div></div>
+        <div class="stat-card" style="border-top-color:#10b981"><div class="text-xs font-bold text-gray-400 uppercase mb-1 tracking-wide">Total Revenue</div><div class="text-2xl font-black text-green-700" id="stat-revenue">৳0</div></div>
+        <div class="stat-card" style="border-top-color:#ef4444"><div class="text-xs font-bold text-gray-400 uppercase mb-1 tracking-wide">Balance Due</div><div class="text-2xl font-black text-red-600" id="stat-due">৳0</div></div>
+        <div class="stat-card" style="border-top-color:#f59e0b"><div class="text-xs font-bold text-gray-400 uppercase mb-1 tracking-wide">Paid Invoices</div><div class="text-2xl font-black text-amber-700" id="stat-paid">0</div></div>
+    </div>
+
+    <!-- Chart -->
+    <div class="no-print-monthly bg-white rounded-xl shadow overflow-hidden">
+        <div class="p-4 border-b flex flex-wrap justify-between items-center gap-3 bg-gray-50">
+            <span class="font-black text-gray-800">📈 Analytics</span>
+            <div class="flex gap-2">
+                <button class="chart-tab active" onclick="switchChart('revenue',this)">Monthly Revenue</button>
+                <button class="chart-tab" onclick="switchChart('status',this)">Paid vs Unpaid</button>
+                <button class="chart-tab" onclick="switchChart('top',this)">Top Customers</button>
+            </div>
+        </div>
+        <div class="p-4" style="height:260px;position:relative;"><canvas id="reportChart"></canvas></div>
+    </div>
+
+    <!-- Search & Filter -->
+    <div class="no-print-monthly bg-white p-3 rounded-xl shadow">
+        <div class="flex gap-3 flex-wrap items-center">
+            <div class="srch-wrap">
+                <span class="si">🔍</span>
+                <input type="text" id="search_input" placeholder="Search invoice #, customer name or address..." oninput="onSrch(this)" autocomplete="off">
+                <button class="sx" onclick="clearSearch()">✕</button>
+            </div>
+            <select id="filter_status" onchange="filterTable()" class="flt-sel">
+                <option value="">All Status</option>
+                <option value="paid">✓ Paid</option>
+                <option value="unpaid">⏳ Unpaid</option>
+            </select>
+            <span id="srch-info" style="font-size:11px;color:#6b7280;font-weight:600;display:none;white-space:nowrap;"></span>
+        </div>
+    </div>
+
+    <!-- Report Table -->
+    <div class="no-print-monthly bg-white rounded-xl shadow overflow-hidden">
+        <div class="p-4 border-b flex justify-between items-center bg-gray-50">
+            <span class="font-black text-gray-800 text-base" id="report-title">All Invoices</span>
+            <span class="text-xs font-bold text-gray-500 bg-white border px-3 py-1 rounded-full shadow-sm" id="report-count"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="rpt-tbl">
+                <thead><tr>
+                    <th class="sortable" onclick="sortBy('id')">Invoice # <span class="sort-arr on" id="arr-id">▲</span></th>
+                    <th class="sortable" onclick="sortBy('date')">Date <span class="sort-arr" id="arr-date">⇅</span></th>
+                    <th class="sortable" onclick="sortBy('name')">Customer <span class="sort-arr" id="arr-name">⇅</span></th>
+                    <th>Items</th>
+                    <th class="sortable" onclick="sortBy('total')">Grand Total <span class="sort-arr" id="arr-total">⇅</span></th>
+                    <th class="sortable" onclick="sortBy('adv')">Advance <span class="sort-arr" id="arr-adv">⇅</span></th>
+                    <th class="sortable" onclick="sortBy('due')">Balance Due <span class="sort-arr" id="arr-due">⇅</span></th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr></thead>
+                <tbody id="report-tbody"></tbody>
+                <tfoot id="report-tfoot"></tfoot>
+            </table>
+        </div>
+    </div>
+
+</div>
+</div><!-- /tab-reports -->
+
+
+<!-- ══ MONTHLY PRINT TEMPLATE ══ -->
+<div id="monthly-print" style="display:none;background:white;">
+    <div style="text-align:center;margin-bottom:12px;padding-bottom:10px;border-bottom:3px solid #1e3a5f;">
+        <div style="font-size:24px;font-weight:900;color:#1e3a5f;letter-spacing:3px;">HTEX</div>
+        <div style="font-size:10px;color:#555;margin-top:2px;">Trims &amp; Packaging &bull; 180, Hasan Tower (2nd Floor), Fakirapool, Motijheel, Dhaka-1000 &bull; +8801818485972</div>
+        <div style="font-size:14px;font-weight:800;margin-top:6px;color:#1e3a5f;" id="print-month-title"></div>
+        <div style="font-size:9px;color:#888;margin-top:2px;">Printed: <span id="print-date"></span></div>
+    </div>
+    <div id="print-stats-row" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;"></div>
+    <table style="width:100%;border-collapse:collapse;font-size:10px;">
+        <thead>
+            <tr style="background:#1e3a5f;">
+                <th style="padding:7px 6px;border:1px solid #2d4a7a;color:white;text-align:center;">#</th>
+                <th style="padding:7px 6px;border:1px solid #2d4a7a;color:white;text-align:left;">Invoice #</th>
+                <th style="padding:7px 6px;border:1px solid #2d4a7a;color:white;text-align:left;">Date</th>
+                <th style="padding:7px 6px;border:1px solid #2d4a7a;color:white;text-align:left;">Customer</th>
+                <th style="padding:7px 6px;border:1px solid #2d4a7a;color:white;text-align:right;">Grand Total</th>
+                <th style="padding:7px 6px;border:1px solid #2d4a7a;color:white;text-align:right;">Advance</th>
+                <th style="padding:7px 6px;border:1px solid #2d4a7a;color:white;text-align:right;">Balance Due</th>
+                <th style="padding:7px 6px;border:1px solid #2d4a7a;color:white;text-align:center;">Status</th>
+            </tr>
+        </thead>
+        <tbody id="print-tbody"></tbody>
+        <tfoot id="print-tfoot"></tfoot>
+    </table>
+    <div style="margin-top:8px;text-align:center;font-size:8px;color:#bbb;">Generated by HTEX Billing System</div>
+</div>
+
+
+<script>
+// ══════════════════════════════════════════════════
+//  FIREBASE INIT
+// ══════════════════════════════════════════════════
+var FB_APP = firebase.initializeApp({
+    apiKey:"AIzaSyA6w6jmUx2Z2fGYFpSS2DSY4G1aBlDknAo",
+    authDomain:"bill-9fd1c.firebaseapp.com",
+    projectId:"bill-9fd1c",
+    storageBucket:"bill-9fd1c.firebasestorage.app",
+    messagingSenderId:"213491899390",
+    appId:"1:213491899390:web:188ee30d6d7c9c455e3eaf"
+});
+var FB_AUTH = firebase.auth(FB_APP);
+var FB_DB   = firebase.firestore(FB_APP);
+var FB_COL  = FB_DB.collection('invoices');
+
+// ══════════════════════════════════════════════════
+//  AUTH — Google / Email Login / Register / Logout
+// ══════════════════════════════════════════════════
+FB_AUTH.onAuthStateChanged(function(user){
+    if(user){
+        document.getElementById('login-screen').classList.add('gone');
+        var badge=document.getElementById('user-badge');
+        badge.textContent='👤 '+(user.displayName||user.email);
+        badge.style.display='inline-block';
+        appInit();
+    } else {
+        document.getElementById('login-screen').classList.remove('gone');
+        document.getElementById('user-badge').style.display='none';
+        setCloudStatus('idle','⚫ Not logged in');
+    }
+});
+
+function switchAuthTab(tab){
+    document.getElementById('pane-login').className='auth-pane'+(tab==='login'?' active':'');
+    document.getElementById('pane-register').className='auth-pane'+(tab==='register'?' active':'');
+    document.getElementById('tab-login-btn').className='auth-tab'+(tab==='login'?' active':'');
+    document.getElementById('tab-reg-btn').className='auth-tab'+(tab==='register'?' active':'');
+    // clear errors
+    ['l-err','r-err'].forEach(function(id){var e=document.getElementById(id);if(e)e.style.display='none';});
+}
+
+function togglePw(inputId,btn){
+    var i=document.getElementById(inputId);
+    i.type=i.type==='password'?'text':'password';
+    btn.textContent=i.type==='password'?'👁':'🙈';
+}
+
+// ── Google Login ──
+function doGoogleLogin(){
+    var btn=document.getElementById('g-btn');
+    btn.disabled=true; btn.innerHTML='<span style="font-size:13px;">⏳ Opening Google...</span>';
+    var provider=new firebase.auth.GoogleAuthProvider();
+    FB_AUTH.signInWithPopup(provider)
+    .then(function(result){
+        btn.disabled=false;
+        btn.innerHTML='<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.14 0 5.95 1.08 8.17 2.85l6.08-6.08C34.46 3.14 29.48 1 24 1 14.82 1 7.07 6.48 3.68 14.26l7.1 5.52C12.5 13.59 17.77 9.5 24 9.5z"/><path fill="#4285F4" d="M46.52 24.5c0-1.64-.15-3.22-.42-4.74H24v9h12.7c-.55 2.97-2.2 5.49-4.67 7.18l7.19 5.59C43.44 37.34 46.52 31.38 46.52 24.5z"/><path fill="#FBBC05" d="M10.78 28.22A14.45 14.45 0 0 1 9.5 24c0-1.47.25-2.89.68-4.22l-7.1-5.52A23.97 23.97 0 0 0 0 24c0 3.87.92 7.52 2.56 10.74l8.22-6.52z"/><path fill="#34A853" d="M24 47c5.48 0 10.08-1.82 13.44-4.93l-7.19-5.59C28.49 38.05 26.35 38.8 24 38.8c-6.23 0-11.5-4.09-13.22-9.78l-8.22 6.52C6.18 43.3 14.45 47 24 47z"/></svg> Continue with Google';
+    })
+    .catch(function(e){
+        btn.disabled=false;
+        btn.innerHTML='<svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.14 0 5.95 1.08 8.17 2.85l6.08-6.08C34.46 3.14 29.48 1 24 1 14.82 1 7.07 6.48 3.68 14.26l7.1 5.52C12.5 13.59 17.77 9.5 24 9.5z"/><path fill="#4285F4" d="M46.52 24.5c0-1.64-.15-3.22-.42-4.74H24v9h12.7c-.55 2.97-2.2 5.49-4.67 7.18l7.19 5.59C43.44 37.34 46.52 31.38 46.52 24.5z"/><path fill="#FBBC05" d="M10.78 28.22A14.45 14.45 0 0 1 9.5 24c0-1.47.25-2.89.68-4.22l-7.1-5.52A23.97 23.97 0 0 0 0 24c0 3.87.92 7.52 2.56 10.74l8.22-6.52z"/><path fill="#34A853" d="M24 47c5.48 0 10.08-1.82 13.44-4.93l-7.19-5.59C28.49 38.05 26.35 38.8 24 38.8c-6.23 0-11.5-4.09-13.22-9.78l-8.22 6.52C6.18 43.3 14.45 47 24 47z"/></svg> Continue with Google';
+        if(e.code!=='auth/popup-closed-by-user'){
+            showAuthErr('l-err','⚠️ Google login failed: '+(e.message||e.code));
+        }
+    });
+}
+
+// ── Email Login ──
+function doLogin(){
+    var email=document.getElementById('l-email').value.trim();
+    var pass=document.getElementById('l-pass').value;
+    showAuthErr('l-err','');
+    if(!email||!pass){showAuthErr('l-err','⚠️ Email and password are required.');return;}
+    var btn=document.getElementById('l-btn');
+    btn.disabled=true;btn.textContent='⏳ Logging in...';
+    FB_AUTH.signInWithEmailAndPassword(email,pass)
+    .then(function(){btn.disabled=false;btn.textContent='🔐 Login';})
+    .catch(function(e){
+        btn.disabled=false;btn.textContent='🔐 Login';
+        var map={'auth/user-not-found':'⚠️ No account with this email. Try Create Account.','auth/wrong-password':'⚠️ Wrong password.','auth/invalid-email':'⚠️ Invalid email address.','auth/invalid-credential':'⚠️ Wrong email or password.','auth/too-many-requests':'⚠️ Too many attempts. Try again later.'};
+        showAuthErr('l-err',map[e.code]||'⚠️ Login failed: '+e.message);
+    });
+}
+
+// ── Register ──
+function doRegister(){
+    var email=document.getElementById('r-email').value.trim();
+    var pass=document.getElementById('r-pass').value;
+    var pass2=document.getElementById('r-pass2').value;
+    showAuthErr('r-err','');
+    if(!email||!pass){showAuthErr('r-err','⚠️ All fields are required.');return;}
+    if(pass.length<6){showAuthErr('r-err','⚠️ Password must be at least 6 characters.');return;}
+    if(pass!==pass2){showAuthErr('r-err','⚠️ Passwords do not match.');return;}
+    var btn=document.getElementById('r-btn');
+    btn.disabled=true;btn.textContent='⏳ Creating account...';
+    FB_AUTH.createUserWithEmailAndPassword(email,pass)
+    .then(function(){btn.disabled=false;btn.textContent='✅ Create Account';})
+    .catch(function(e){
+        btn.disabled=false;btn.textContent='✅ Create Account';
+        var map={'auth/email-already-in-use':'⚠️ This email is already registered. Try Login.','auth/invalid-email':'⚠️ Invalid email address.','auth/weak-password':'⚠️ Password is too weak.'};
+        showAuthErr('r-err',map[e.code]||'⚠️ Registration failed: '+e.message);
+    });
+}
+
+// ── Forgot password ──
+function doForgot(){
+    var email=document.getElementById('l-email').value.trim();
+    if(!email){showAuthErr('l-err','⚠️ Enter your email first, then click Forgot password.');return;}
+    FB_AUTH.sendPasswordResetEmail(email)
+    .then(function(){showAuthErr('l-err','✅ Reset email sent! Check your inbox.','ok');})
+    .catch(function(){showAuthErr('l-err','⚠️ Could not send reset email. Check the address.');});
+}
+
+function doLogout(){
+    if(!confirm('Logout করবেন?'))return;
+    FB_AUTH.signOut().then(function(){toast('👋 Logged out.','#374151');});
+}
+
+function showAuthErr(id,msg,type){
+    var e=document.getElementById(id);if(!e)return;
+    e.className='lerr '+(type==='ok'?'ok':'bad');
+    e.textContent=msg;e.style.display=msg?'block':'none';
+}
+
+// ══════════════════════════════════════════════════
+//  GLOBALS
+// ══════════════════════════════════════════════════
+var items=[],selectedSign='',allInvoices=[];
+var _sc='id',_sd=1,_ci=null,_ct='revenue';
+var cDB={"IIZEQ Trims & Packaging":"Phone: +8801670375758"};
+var sug={
+    pi_list:[''],style_list:[''],
+    desc_list:['Hangtag','Care Label','Pre Pack','Waist Tag','Size sticker','Main Label','Eco Wash','Heat Seal','Poly Sticker','Price Sticker','Price Tag','Photo Card','Tissue Paper'],
+    cust_item_list:['Target Group','Trouser World Pvt Ltd','Z&Z Intermediate','Intimate Attire Limited','Energy Pack','Dressmen Fashionwear Ltd','Eurotex','Jan Composit','Manvill Style Ltd','Samad Sweaters Ltd','Tanaz Fashion','Hollywood Garments (Pvt.) Ltd.','Eurotex Knitwear Ltd','Tex Asia Limited']
+};
+
+// ══════════════════════════════════════════════════
+//  UTILS
+// ══════════════════════════════════════════════════
+function fm(n){return parseFloat(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fs(n){var v=parseFloat(n||0);if(v>=100000)return '৳'+(v/100000).toFixed(1)+'L';if(v>=1000)return '৳'+(v/1000).toFixed(1)+'K';return '৳'+fm(v);}
+function lss(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function lsg(k){try{var r=localStorage.getItem(k);return r?JSON.parse(r):null;}catch(e){return null;}}
+function lsd(k){try{localStorage.removeItem(k);}catch(e){}}
+function lsk(p){return Object.keys(localStorage).filter(function(k){return k.startsWith(p);});}
+function ec(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function hl(t,q){if(!q)return ec(t);return ec(t).replace(new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi'),'<mark>$1</mark>');}
+function gm(inv){if(inv.month)return inv.month;if(inv.date){try{var d=new Date(inv.date);if(!isNaN(d))return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}catch(e){}}return '';}
+function toast(m,c){var t=document.createElement('div');t.style.cssText='position:fixed;bottom:24px;right:24px;background:'+(c||'#111')+';color:white;padding:12px 20px;border-radius:10px;font-weight:700;z-index:99998;font-size:13px;box-shadow:0 4px 20px rgba(0,0,0,.3)';t.textContent=m;document.body.appendChild(t);setTimeout(function(){t.remove();},3500);}
+function setCloudStatus(type,text){var el=document.getElementById('cloud-status');if(!el)return;var styles={ok:{bg:'#d1fae5',color:'#065f46'},warn:{bg:'#fef9c3',color:'#854d0e'},err:{bg:'#fee2e2',color:'#991b1b'},idle:{bg:'#f3f4f6',color:'#6b7280'}};var s=styles[type]||styles.idle;el.style.background=s.bg;el.style.color=s.color;el.textContent=text;}
+
+// ══════════════════════════════════════════════════
+//  APP BOOT
+// ══════════════════════════════════════════════════
+function appInit(){
+    setupDL(); newInvoice(); refreshList();
+    fbSyncAll(false); // silent initial sync
+    setInterval(function(){fbSyncAll(false);},60000);
+}
+
+// ══════════════════════════════════════════════════
+//  FIRESTORE SYNC
+// ══════════════════════════════════════════════════
+function fbSaveInvoice(inv){
+    var docId = (inv.id||'').replace(/[^a-zA-Z0-9\-_]/g,'_');
+    return FB_COL.doc(docId).set(inv)
+        .then(function(){return true;})
+        .catch(function(e){console.error('FB save error:',e);return false;});
+}
+
+function fbDeleteInvoice(invoiceId){
+    var docId = invoiceId.replace(/[^a-zA-Z0-9\-_]/g,'_');
+    return FB_COL.doc(docId).delete().catch(function(e){console.error('FB delete error:',e);});
+}
+
+function fbSyncAll(showToast){
+    setCloudStatus('warn','🔄 Syncing...');
+    FB_COL.get()
+    .then(function(snap){
+        var count=0;
+        snap.forEach(function(doc){
+            var inv=doc.data();
+            if(inv&&inv.id){lss('inv_'+inv.id, inv); count++;}
+        });
+        refreshList();
+        if(document.getElementById('tab-reports').classList.contains('active')) loadReport();
+        var t=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+        setCloudStatus('ok','🟢 Synced '+t);
+        if(showToast) toast('✅ Synced '+count+' invoices!','#059669');
+    })
+    .catch(function(e){
+        setCloudStatus('err','⚠️ Sync Error');
+        if(showToast) toast('⚠️ Sync failed. Check Firestore rules.','#dc2626');
+        console.error('FB sync error:',e);
+    });
+}
+
+function openCloudModal(){
+    var user = FB_AUTH.currentUser;
+    var info = document.getElementById('modal-user-info');
+    if(user) info.textContent = '👤 Logged in as: '+user.email;
+    document.getElementById('cloud-modal').style.display='flex';
+}
+
+// ══════════════════════════════════════════════════
+//  TABS
+// ══════════════════════════════════════════════════
+function switchTab(t){
+    document.querySelectorAll('.tab-pane').forEach(function(p){p.classList.remove('active');});
+    document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active');});
+    document.getElementById('tab-'+t).classList.add('active');
+    document.querySelectorAll('.tab-btn').forEach(function(b){if(b.textContent.toLowerCase().includes(t==='billing'?'invoice':'report'))b.classList.add('active');});
+    if(t==='reports'){if(!document.getElementById('report_month').value){var n=new Date();document.getElementById('report_month').value=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');}loadReport();}
+}
+
+// ══════════════════════════════════════════════════
+//  DATALISTS
+// ══════════════════════════════════════════════════
+function setupDL(){
+    for(var id in sug){var dl=document.getElementById(id);if(!dl)continue;dl.innerHTML='';sug[id].forEach(function(o){var e=document.createElement('option');e.value=o;dl.appendChild(e);});}
+    var cd=document.getElementById('customer_names');cd.innerHTML='';Object.keys(cDB).forEach(function(n){var o=document.createElement('option');o.value=n;cd.appendChild(o);});
+}
+
+// ══════════════════════════════════════════════════
+//  INVOICE
+// ══════════════════════════════════════════════════
+function handleCustomerSelect(){var v=document.getElementById('client_name').value;if(cDB[v])document.getElementById('client_address').value=cDB[v];updatePreview();}
+function setSignature(p){selectedSign=p;var img=document.getElementById('v-sign-img');img.src=p;img.classList.remove('hidden');}
+function toggleMM(btn){btn.classList.toggle('mm-active');btn.parentElement.querySelector('.item-price').placeholder=btn.classList.contains('mm-active')?'Amount':'Price';updatePreview();}
+
+function addItemRow(pi,st,cu,de,qt,pr,mm){
+    pi=pi||'';st=st||'';cu=cu||'';de=de||'';qt=qt||'';pr=pr||'';mm=mm||false;
+    var c=document.getElementById('items-container'),d=document.createElement('div');
+    d.className='item-row bg-gray-50 p-3 rounded border border-gray-200 space-y-2 relative';
+    d.innerHTML='<div class="grid grid-cols-2 gap-2"><input type="text" list="pi_list" class="border p-1 rounded text-xs item-pi" placeholder="PI No" value="'+ec(pi)+'"><input type="text" list="style_list" class="border p-1 rounded text-xs item-style" placeholder="Style" value="'+ec(st)+'"></div><input type="text" list="cust_item_list" class="w-full border p-1 rounded text-xs item-cust" placeholder="Customer Item" value="'+ec(cu)+'"><input type="text" list="desc_list" class="w-full border p-1 rounded text-xs item-desc" placeholder="Description" value="'+ec(de)+'"><div class="grid grid-cols-3 gap-2"><input type="number" class="border p-1 rounded text-xs item-qty" placeholder="Qty" value="'+qt+'"><input type="number" class="border p-1 rounded text-xs item-price" placeholder="'+(mm?'Amount':'Price')+'" value="'+pr+'"><button onclick="toggleMM(this)" class="mm-btn border text-[10px] font-bold rounded '+(mm?'mm-active':'bg-gray-200')+'">MM</button></div><button onclick="this.parentElement.remove();updatePreview()" class="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] no-print">X</button>';
+    c.appendChild(d);d.querySelectorAll('input').forEach(function(i){i.addEventListener('input',updatePreview);});updatePreview();
+}
+function addSameAsLast(){var r=document.querySelectorAll('.item-row');if(r.length>0){var l=r[r.length-1];addItemRow(l.querySelector('.item-pi').value,l.querySelector('.item-style').value,l.querySelector('.item-cust').value);}else addItemRow();}
+
+function updatePreview(){
+    var status=document.getElementById('payment_status').value;
+    var tax=parseFloat(document.getElementById('tax_rate').value)||0;
+    var disc=parseFloat(document.getElementById('discount_percent').value)||0;
+    var mid=document.getElementById('manual_invoice_no').value;
+    var adv=parseFloat(document.getElementById('advance_paid').value)||0;
+    var sub=0,tb=document.getElementById('v-items');tb.innerHTML='';items=[];
+    document.querySelectorAll('.item-row').forEach(function(row,i){
+        var pi=row.querySelector('.item-pi').value,s=row.querySelector('.item-style').value,cu=row.querySelector('.item-cust').value,de=row.querySelector('.item-desc').value;
+        var q=parseFloat(row.querySelector('.item-qty').value)||0,pv=parseFloat(row.querySelector('.item-price').value)||0;
+        var isMM=row.querySelector('.mm-btn').classList.contains('mm-active'),amt=isMM?pv:(q*pv),upD=isMM?'MM':fm(pv);
+        if(pi||s||de||q>0||pv>0){items.push({pi:pi,style:s,cust:cu,desc:de,qty:q,price:pv,isMM:isMM});sub+=amt;tb.innerHTML+='<tr class="h-10"><td class="text-center">'+(i+1)+'</td><td class="font-bold text-blue-900">'+ec(pi)+'</td><td>'+ec(s)+'</td><td>'+ec(cu)+'</td><td>'+ec(de)+'</td><td class="text-center">'+q+'</td><td class="text-center font-bold text-orange-600">'+upD+'</td><td class="text-right font-black">৳ '+fm(amt)+'</td></tr>';}
+    });
+    for(var i=items.length;i<12;i++)tb.innerHTML+='<tr class="h-10"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+    var dV=sub*disc/100,tV=(sub-dV)*tax/100,total=(sub-dV)+tV;
+    if(status==='paid'){adv=total;document.getElementById('advance_paid').value=adv.toFixed(0);document.getElementById('paid-seal').style.display='block';document.getElementById('due-row').style.visibility='hidden';}
+    else{document.getElementById('paid-seal').style.display='none';document.getElementById('due-row').style.visibility='visible';}
+    document.getElementById('v-name').innerText=document.getElementById('client_name').value||'Customer Name';
+    document.getElementById('v-address').innerText=document.getElementById('client_address').value||'Customer Details';
+    document.getElementById('v-subtotal').innerText='৳ '+fm(sub);
+    document.getElementById('v-disc').innerText='- ৳ '+fm(dV);
+    document.getElementById('v-tax').innerText='+ ৳ '+fm(tV);
+    document.getElementById('v-advance').innerText='৳ '+fm(adv);
+    document.getElementById('v-grand').innerText='৳ '+fm(total);
+    document.getElementById('v-due').innerText='৳ '+fm(Math.max(0,total-adv));
+    document.getElementById('bill-id').innerText=mid||'HTEX-000';
+    var dv=document.getElementById('invoice_date').value;
+    document.getElementById('bill-date').innerText=dv?new Date(dv+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+}
+function printInvoice(){window.print();}
+
+function saveInvoice(){
+    var id=document.getElementById('manual_invoice_no').value;if(!id){alert('Please enter an invoice number!');return;}
+    var tax=parseFloat(document.getElementById('tax_rate').value)||0,disc=parseFloat(document.getElementById('discount_percent').value)||0,adv=parseFloat(document.getElementById('advance_paid').value)||0;
+    var sub=0;items.forEach(function(it){sub+=it.isMM?it.price:(it.qty*it.price);});
+    var dV=sub*disc/100,tV=(sub-dV)*tax/100,total=(sub-dV)+tV,due=Math.max(0,total-adv);
+    var di=document.getElementById('invoice_date').value,dt=di?new Date(di+'T00:00:00'):new Date();
+    var inv={id:id,name:document.getElementById('client_name').value,addr:document.getElementById('client_address').value,status:document.getElementById('payment_status').value,tax:document.getElementById('tax_rate').value,disc:document.getElementById('discount_percent').value,adv:adv,items:items,sign:selectedSign,subtotal:sub,total:total,due:due,date:dt.toISOString(),month:dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')};
+    lss('inv_'+id,inv);lss('lastManualId',id);refreshList();
+    setCloudStatus('warn','💾 Saving...');
+    fbSaveInvoice(inv).then(function(ok){
+        if(ok){setCloudStatus('ok','✅ Saved #'+id);toast('✅ Invoice #'+id+' saved!','#059669');}
+        else{setCloudStatus('err','⚠️ Cloud save failed');toast('⚠️ Saved locally only.','#dc2626');}
+    });
+}
+
+function newInvoice(){
+    var last=lsg('lastManualId')||'HTEX-101',num=parseInt((last+'').replace(/\D/g,''))||100;
+    document.getElementById('manual_invoice_no').value='HTEX-'+(num+1);
+    var t=new Date();document.getElementById('invoice_date').value=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+    ['client_name','client_address','tax_rate','discount_percent','advance_paid'].forEach(function(id){document.getElementById(id).value='';});
+    document.getElementById('payment_status').value='unpaid';selectedSign='';document.getElementById('v-sign-img').classList.add('hidden');
+    document.getElementById('items-container').innerHTML='<div class="font-bold text-sm text-gray-600">Product Items:</div>';
+    addItemRow();updatePreview();
+}
+
+function refreshList(){
+    var sel=document.getElementById('saved-invoices'),cur=sel.value;sel.innerHTML='<option value="">-- Load Saved Invoices --</option>';
+    lsk('inv_').sort(function(a,b){return(parseInt(b.replace(/\D/g,''))||0)-(parseInt(a.replace(/\D/g,''))||0);}).forEach(function(k){
+        var d=lsg(k);if(!d)return;
+        var lbl='#'+d.id+(d.name?' — '+d.name:'')+(d.date?' ('+new Date(d.date).toLocaleDateString('en-GB')+')':'');
+        var o=document.createElement('option');o.value=k;o.textContent=lbl;if(k===cur)o.selected=true;sel.appendChild(o);
+    });
+}
+function loadInvoice(){var k=document.getElementById('saved-invoices').value;if(!k)return;var d=lsg(k);if(d)loadInvoiceData(d);}
+function loadInvoiceData(data){
+    document.getElementById('manual_invoice_no').value=data.id||'';
+    document.getElementById('client_name').value=data.name||'';
+    document.getElementById('client_address').value=data.addr||'';
+    document.getElementById('payment_status').value=data.status||'unpaid';
+    document.getElementById('tax_rate').value=data.tax||'';
+    document.getElementById('discount_percent').value=data.disc||'';
+    document.getElementById('advance_paid').value=data.adv||'';
+    if(data.date){var d=new Date(data.date);document.getElementById('invoice_date').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+    if(data.sign)setSignature(data.sign);
+    document.getElementById('items-container').innerHTML='<div class="font-bold text-sm text-gray-600">Product Items:</div>';
+    (data.items||[]).forEach(function(i){addItemRow(i.pi,i.style,i.cust,i.desc,i.qty,i.price,i.isMM);});
+    updatePreview();switchTab('billing');
+}
+
+// ══════════════════════════════════════════════════
+//  REPORTS
+// ══════════════════════════════════════════════════
+function loadReport(){allInvoices=[];lsk('inv_').forEach(function(k){var d=lsg(k);if(d)allInvoices.push(d);});filterTable();drawChart(_ct);}
+function clearMonthFilter(){document.getElementById('report_month').value='';filterTable();drawChart(_ct);}
+function onSrch(el){filterTable();document.getElementById('srch-info').style.display=el.value.trim()?'block':'none';}
+function clearSearch(){document.getElementById('search_input').value='';document.getElementById('filter_status').value='';document.getElementById('srch-info').style.display='none';filterTable();}
+function sortBy(col){if(_sc===col){_sd*=-1;}else{_sc=col;_sd=1;}filterTable();}
+
+function filterTable(){
+    var month=document.getElementById('report_month').value;
+    var q=(document.getElementById('search_input').value||'').toLowerCase().trim();
+    var st=document.getElementById('filter_status').value;
+    document.getElementById('filter_status').className='flt-sel'+(st?' on':'');
+    var f=allInvoices.filter(function(inv){
+        if(month&&gm(inv)!==month)return false;
+        if(st&&inv.status!==st)return false;
+        if(q&&!((inv.id||'').toLowerCase().includes(q)||(inv.name||'').toLowerCase().includes(q)||(inv.addr||'').toLowerCase().includes(q)))return false;
+        return true;
+    });
+    f.sort(function(a,b){
+        var av,bv;
+        if(_sc==='id'){return((parseInt((a.id||'').replace(/\D/g,''))||0)-(parseInt((b.id||'').replace(/\D/g,''))||0))*_sd;}
+        if(_sc==='date'){av=a.date?new Date(a.date).getTime():0;bv=b.date?new Date(b.date).getTime():0;}
+        else if(_sc==='name'){av=(a.name||'').toLowerCase();bv=(b.name||'').toLowerCase();return av<bv?-_sd:av>bv?_sd:0;}
+        else if(_sc==='total'){av=parseFloat(a.total)||0;bv=parseFloat(b.total)||0;}
+        else if(_sc==='due'){av=parseFloat(a.due)||0;bv=parseFloat(b.due)||0;}
+        else if(_sc==='adv'){av=parseFloat(a.adv)||0;bv=parseFloat(b.adv)||0;}
+        else{av=a[_sc]||'';bv=b[_sc]||'';}
+        return(av-bv)*_sd;
+    });
+    if(q){var info=document.getElementById('srch-info');info.textContent=f.length+' result'+(f.length!==1?'s':'')+' for "'+q+'"';info.style.display='block';}
+    renderTable(f,month,q);
+}
+
+function renderTable(data,month,q){
+    var MN=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var label='All Invoices';if(month){var ym=month.split('-');label=MN[+ym[1]]+' '+ym[0]+' — Monthly Report';}
+    document.getElementById('report-title').textContent=label;
+    document.getElementById('report-count').textContent=data.length+' invoice'+(data.length!==1?'s':'');
+    var rev=data.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
+    var due=data.reduce(function(s,i){return s+(parseFloat(i.due)||0);},0);
+    var adv=data.reduce(function(s,i){return s+(parseFloat(i.adv)||0);},0);
+    var paid=data.filter(function(i){return i.status==='paid';}).length;
+    document.getElementById('stat-total').textContent=data.length;
+    document.getElementById('stat-revenue').textContent=fs(rev);
+    document.getElementById('stat-due').textContent=fs(due);
+    document.getElementById('stat-paid').textContent=paid;
+    ['id','date','name','total','adv','due'].forEach(function(c){var el=document.getElementById('arr-'+c);if(!el)return;if(_sc===c){el.textContent=_sd===1?'▲':'▼';el.classList.add('on');}else{el.textContent='⇅';el.classList.remove('on');}});
+    var tb=document.getElementById('report-tbody'),tf=document.getElementById('report-tfoot');
+    tb.innerHTML='';
+    if(!data.length){tb.innerHTML='<tr><td colspan="9" style="text-align:center;padding:40px;color:#9ca3af;font-style:italic;">No invoices found.</td></tr>';tf.innerHTML='';return;}
+    data.forEach(function(inv){
+        var dt='—';try{if(inv.date){var d=new Date(inv.date);if(!isNaN(d))dt=d.toLocaleDateString('en-GB');}}catch(e){}
+        var bdg=inv.status==='paid'?'<span class="badge badge-paid">✓ Paid</span>':'<span class="badge badge-unpaid">⏳ Unpaid</span>';
+        tb.innerHTML+='<tr><td style="font-weight:700;color:#1e40af;">'+hl(inv.id||'—',q)+'</td><td style="white-space:nowrap;">'+dt+'</td><td style="font-weight:600;">'+hl(inv.name||'—',q)+'</td><td style="text-align:center;color:#6b7280;">'+((inv.items||[]).length)+'</td><td style="text-align:right;font-weight:700;">৳ '+fm(parseFloat(inv.total)||0)+'</td><td style="text-align:right;color:#16a34a;font-weight:600;">৳ '+fm(parseFloat(inv.adv)||0)+'</td><td style="text-align:right;font-weight:700;color:#dc2626;">৳ '+fm(parseFloat(inv.due)||0)+'</td><td>'+bdg+'</td><td><div style="display:flex;gap:4px;"><button onclick="editInvoice(\'inv_'+inv.id+'\')" style="background:#e5e7eb;border:none;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:11px;font-weight:700;">✏ Edit</button><button onclick="deleteInvoice(\'inv_'+inv.id+'\')" style="background:#fee2e2;color:#b91c1c;border:none;border-radius:5px;padding:4px 10px;cursor:pointer;font-size:11px;font-weight:700;">🗑</button></div></td></tr>';
+    });
+    tf.innerHTML='<tr style="background:#1e3a5f;color:white;font-weight:800;"><td colspan="4" style="padding:9px 11px;border:1px solid #2d4a7a !important;color:white;">TOTAL — '+data.length+' invoices</td><td style="text-align:right;padding:9px 11px;border:1px solid #2d4a7a !important;color:white;">৳ '+fm(rev)+'</td><td style="text-align:right;padding:9px 11px;border:1px solid #2d4a7a !important;color:#86efac;">৳ '+fm(adv)+'</td><td style="text-align:right;padding:9px 11px;border:1px solid #2d4a7a !important;color:#fca5a5;">৳ '+fm(due)+'</td><td colspan="2" style="text-align:center;padding:9px 11px;border:1px solid #2d4a7a !important;color:#86efac;">'+paid+' Paid / '+(data.length-paid)+' Unpaid</td></tr>';
+}
+
+function editInvoice(key){var d=lsg(key);if(d)loadInvoiceData(d);}
+function deleteInvoice(key){
+    var id=key.replace('inv_','');if(!confirm('Delete invoice #'+id+'?'))return;
+    lsd(key);toast('🗑 Deleted #'+id,'#374151');loadReport();refreshList();
+    fbDeleteInvoice(id);
+}
+
+// ══════════════════════════════════════════════════
+//  CHART
+// ══════════════════════════════════════════════════
+function switchChart(type,btn){_ct=type;document.querySelectorAll('.chart-tab').forEach(function(b){b.classList.remove('active');});if(btn)btn.classList.add('active');drawChart(type);}
+function drawChart(type){
+    var canvas=document.getElementById('reportChart');if(!canvas)return;
+    if(_ci){_ci.destroy();_ci=null;}
+    var month=document.getElementById('report_month').value;
+    var data=allInvoices.filter(function(inv){return!month||gm(inv)===month;});
+    if(type==='revenue'){
+        var months={};allInvoices.forEach(function(inv){var m=gm(inv);if(!m)return;if(!months[m])months[m]={rev:0,due:0};months[m].rev+=parseFloat(inv.total)||0;months[m].due+=parseFloat(inv.due)||0;});
+        var keys=Object.keys(months).sort().slice(-8);
+        var MN=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        _ci=new Chart(canvas,{type:'bar',data:{labels:keys.map(function(k){var p=k.split('-');return MN[+p[1]]+" '"+p[0].slice(2);}),datasets:[{label:'Revenue',data:keys.map(function(k){return months[k].rev;}),backgroundColor:'rgba(30,64,175,0.85)',borderRadius:5},{label:'Balance Due',data:keys.map(function(k){return months[k].due;}),backgroundColor:'rgba(239,68,68,0.75)',borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{font:{size:11},boxWidth:12}}},scales:{y:{ticks:{callback:function(v){return '৳'+v.toLocaleString('en-IN');}},grid:{color:'#f1f5f9'}},x:{grid:{display:false}}}}});
+    } else if(type==='status'){
+        var paid=data.filter(function(i){return i.status==='paid';}).length,unpaid=data.length-paid;
+        _ci=new Chart(canvas,{type:'doughnut',data:{labels:['Paid','Unpaid'],datasets:[{data:[paid,unpaid],backgroundColor:['#10b981','#ef4444'],borderWidth:3,borderColor:'#fff',hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'right',labels:{font:{size:12},boxWidth:14,padding:16}},tooltip:{callbacks:{label:function(ctx){var pct=data.length?Math.round(ctx.parsed/data.length*100):0;return ctx.label+': '+ctx.parsed+' ('+pct+'%)';}}}}}});
+    } else if(type==='top'){
+        var cm={};data.forEach(function(inv){var n=inv.name||'Unknown';if(!cm[n])cm[n]=0;cm[n]+=parseFloat(inv.total)||0;});
+        var sorted=Object.entries(cm).sort(function(a,b){return b[1]-a[1];}).slice(0,7);
+        _ci=new Chart(canvas,{type:'bar',data:{labels:sorted.map(function(x){return x[0].length>18?x[0].slice(0,16)+'…':x[0];}),datasets:[{label:'Revenue (৳)',data:sorted.map(function(x){return x[1];}),backgroundColor:['#1e40af','#0891b2','#059669','#d97706','#dc2626','#7c3aed','#db2777'],borderRadius:5}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{callback:function(v){return '৳'+v.toLocaleString('en-IN');}},grid:{color:'#f1f5f9'}},y:{grid:{display:false}}}}});
+    }
+}
+
+// ══════════════════════════════════════════════════
+//  EXPORT CSV
+// ══════════════════════════════════════════════════
+function exportCSV(){
+    var month=document.getElementById('report_month').value;
+    var data=allInvoices.filter(function(inv){return!month||gm(inv)===month;});
+    if(!data.length){toast('⚠️ No data to export!','#dc2626');return;}
+    var csv='\uFEFF'+'Invoice #,Date,Customer,Items,Grand Total,Advance,Balance Due,Status\n';
+    data.sort(function(a,b){return(parseInt((a.id||'').replace(/\D/g,''))||0)-(parseInt((b.id||'').replace(/\D/g,''))||0);}).forEach(function(inv){
+        var dt='';try{if(inv.date){var d=new Date(inv.date);if(!isNaN(d))dt=d.toLocaleDateString('en-GB');}}catch(e){}
+        csv+='"'+(inv.id||'')+'",'+'\"'+dt+'\",'+'\"'+(inv.name||'').replace(/"/g,'""')+'\",'+((inv.items||[]).length)+','+fm(parseFloat(inv.total)||0)+','+fm(parseFloat(inv.adv)||0)+','+fm(parseFloat(inv.due)||0)+',"'+(inv.status||'')+'"\n';
+    });
+    var blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
+    var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download='HTEX_'+(month||'all')+'.csv';a.click();URL.revokeObjectURL(url);
+    toast('⬇ CSV exported!','#059669');
+}
+
+// ══════════════════════════════════════════════════
+//  PRINT MONTHLY
+// ══════════════════════════════════════════════════
+function printMonthlyReport(){
+    var month=document.getElementById('report_month').value;
+    var data=[];lsk('inv_').forEach(function(k){var d=lsg(k);if(d)data.push(d);});
+    if(month)data=data.filter(function(inv){return gm(inv)===month;});
+    if(!data.length){toast('⚠️ কোনো invoice নেই!','#dc2626');return;}
+    data.sort(function(a,b){return(parseInt((a.id||'').replace(/\D/g,''))||0)-(parseInt((b.id||'').replace(/\D/g,''))||0);});
+    var MN=['','January','February','March','April','May','June','July','August','September','October','November','December'];
+    var ttl='All Invoices — Full Report';if(month){var ym=month.split('-');ttl=MN[+ym[1]]+' '+ym[0]+' — Monthly Statement';}
+    document.getElementById('print-month-title').textContent=ttl;
+    document.getElementById('print-date').textContent=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'});
+    var rev=data.reduce(function(s,i){return s+(parseFloat(i.total)||0);},0);
+    var due=data.reduce(function(s,i){return s+(parseFloat(i.due)||0);},0);
+    var adv=data.reduce(function(s,i){return s+(parseFloat(i.adv)||0);},0);
+    var paid=data.filter(function(i){return i.status==='paid';}).length;
+    document.getElementById('print-stats-row').innerHTML=
+        '<div style="background:#eff6ff;padding:8px 10px;border-radius:6px;border-left:3px solid #1e40af;"><div style="font-size:8px;font-weight:700;color:#1e40af;text-transform:uppercase;margin-bottom:2px;">Total Invoices</div><div style="font-size:20px;font-weight:900;color:#1e3a5f;">'+data.length+'</div></div>'
+        +'<div style="background:#f0fdf4;padding:8px 10px;border-radius:6px;border-left:3px solid #16a34a;"><div style="font-size:8px;font-weight:700;color:#16a34a;text-transform:uppercase;margin-bottom:2px;">Total Revenue</div><div style="font-size:15px;font-weight:900;color:#15803d;">৳ '+fm(rev)+'</div></div>'
+        +'<div style="background:#fff7ed;padding:8px 10px;border-radius:6px;border-left:3px solid #f97316;"><div style="font-size:8px;font-weight:700;color:#f97316;text-transform:uppercase;margin-bottom:2px;">Balance Due</div><div style="font-size:15px;font-weight:900;color:#c2410c;">৳ '+fm(due)+'</div></div>'
+        +'<div style="background:#fefce8;padding:8px 10px;border-radius:6px;border-left:3px solid #ca8a04;"><div style="font-size:8px;font-weight:700;color:#ca8a04;text-transform:uppercase;margin-bottom:2px;">Paid / Unpaid</div><div style="font-size:20px;font-weight:900;color:#92400e;">'+paid+' / '+(data.length-paid)+'</div></div>';
+    var tb=document.getElementById('print-tbody');tb.innerHTML='';
+    data.forEach(function(inv,i){
+        var dt='—';try{if(inv.date){var d=new Date(inv.date);if(!isNaN(d))dt=d.toLocaleDateString('en-GB');}}catch(e){}
+        var st=inv.status==='paid'?'<span style="background:#d1fae5;color:#065f46;padding:1px 7px;border-radius:20px;font-size:9px;font-weight:700;">✓ Paid</span>':'<span style="background:#fee2e2;color:#991b1b;padding:1px 7px;border-radius:20px;font-size:9px;font-weight:700;">⏳ Unpaid</span>';
+        tb.innerHTML+='<tr style="background:'+(i%2===0?'#ffffff':'#f8fafc')+'"><td style="padding:6px;border:1px solid #e2e8f0;text-align:center;color:#374151;">'+(i+1)+'</td><td style="padding:6px;border:1px solid #e2e8f0;font-weight:700;color:#1e40af;">'+(inv.id||'—')+'</td><td style="padding:6px;border:1px solid #e2e8f0;white-space:nowrap;color:#374151;">'+dt+'</td><td style="padding:6px;border:1px solid #e2e8f0;font-weight:600;color:#111;">'+(inv.name||'—')+'</td><td style="padding:6px;border:1px solid #e2e8f0;text-align:right;font-weight:700;color:#111;">৳ '+fm(parseFloat(inv.total)||0)+'</td><td style="padding:6px;border:1px solid #e2e8f0;text-align:right;color:#16a34a;font-weight:600;">৳ '+fm(parseFloat(inv.adv)||0)+'</td><td style="padding:6px;border:1px solid #e2e8f0;text-align:right;font-weight:700;color:#dc2626;">৳ '+fm(parseFloat(inv.due)||0)+'</td><td style="padding:6px;border:1px solid #e2e8f0;text-align:center;">'+st+'</td></tr>';
+    });
+    document.getElementById('print-tfoot').innerHTML='<tr style="background:#1e3a5f;"><td colspan="4" style="padding:8px 6px;border:1px solid #2d4a7a;color:white;font-weight:800;font-size:10px;">TOTAL — '+data.length+' Invoices</td><td style="padding:8px 6px;border:1px solid #2d4a7a;text-align:right;color:white;font-weight:800;font-size:10px;">৳ '+fm(rev)+'</td><td style="padding:8px 6px;border:1px solid #2d4a7a;text-align:right;color:#86efac;font-weight:800;font-size:10px;">৳ '+fm(adv)+'</td><td style="padding:8px 6px;border:1px solid #2d4a7a;text-align:right;color:#fca5a5;font-weight:800;font-size:10px;">৳ '+fm(due)+'</td><td style="padding:8px 6px;border:1px solid #2d4a7a;text-align:center;color:#86efac;font-weight:700;font-size:9px;">'+paid+' Paid</td></tr>';
+    var mp=document.getElementById('monthly-print');
+    mp.style.display='block';void mp.offsetHeight;
+    document.body.classList.add('pm');
+    setTimeout(function(){
+        window.print();
+        setTimeout(function(){document.body.classList.remove('pm');mp.style.display='none';},800);
+    },400);
+}
+</script>
+</body>
+</html>
